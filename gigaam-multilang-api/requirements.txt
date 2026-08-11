@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+python-multipart
+
+transformers==5.*
+accelerate
+
+pyannote-audio==4.0.0
+
+hydra-core
+omegaconf
+sentencepiece
+
+soundfile
+librosa
+huggingface_hub

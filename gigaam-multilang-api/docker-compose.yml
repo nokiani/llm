@@ -1,0 +1,24 @@
+services:
+
+  gigaam-multilingual:
+    build: .
+    container_name: gigaam-multilingual
+
+    ports:
+      - "8801:8000"
+
+    environment:
+      - HF_HOME=/models/cache
+      - HF_TOKEN=${HF_TOKEN}       # нужен для скачивания pyannote/segmentation-3.0
+      - GIGAAM_REVISION=large_ctc        # ssl | ctc | large_ssl | large_ctc
+
+    volumes:
+      - ./models:/models/cache
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

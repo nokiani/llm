@@ -1,0 +1,107 @@
+import os
+import tempfile
+import time
+
+import torch
+
+# --- фикс для pyannote/segmentation-3.0 под PyTorch 2.6+ ---
+# С версии 2.6 torch.load по умолчанию использует weights_only=True,
+# а чекпоинт pyannote содержит объекты (TorchVersion и др.), которые
+# не входят в safe-list. lightning вызывает torch.load с явным
+# weights_only=True, поэтому просто перезаписываем kwarg, а не
+# используем setdefault (он не перебивает уже переданное значение).
+_orig_torch_load = torch.load
+
+
+def _patched_torch_load(*args, **kwargs):
+    kwargs["weights_only"] = False
+    return _orig_torch_load(*args, **kwargs)
+
+
+torch.load = _patched_torch_load
+# --- конец фикса ---
+
+from fastapi import FastAPI, UploadFile, File
+from transformers import AutoModel
+
+MODEL_NAME = "ai-sage/GigaAM-v3"
+
+app = FastAPI(
+    title="GigaAM-v3 ASR API",
+    version="1.0"
+)
+
+print("Loading model...")
+
+model = AutoModel.from_pretrained(
+    MODEL_NAME,
+    revision="e2e_rnnt",
+    trust_remote_code=True,
+)
+
+if torch.cuda.is_available():
+    model = model.cuda()
+
+model.eval()
+
+print("Model loaded")
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "model": MODEL_NAME,
+        "cuda": torch.cuda.is_available()
+    }
+
+
+def _segment_text(seg):
+    """Достаёт текст сегмента независимо от формата ключей,
+    которые отдаёт transcribe_longform в разных версиях GigaAM."""
+    if isinstance(seg, dict):
+        if "text" in seg:
+            return seg["text"]
+        if "transcription" in seg:
+            return seg["transcription"]
+        raise KeyError(f"Unknown segment dict format, keys: {list(seg.keys())}")
+    if isinstance(seg, str):
+        return seg
+    raise TypeError(f"Unknown segment type: {type(seg)}")
+
+
+@app.post("/transcribe")
+async def transcribe(
+    file: UploadFile = File(...)
+):
+
+    suffix = os.path.splitext(file.filename)[1]
+
+    with tempfile.NamedTemporaryFile(
+        suffix=suffix,
+        delete=False
+    ) as tmp:
+
+        data = await file.read()
+        tmp.write(data)
+
+        filename = tmp.name
+
+    start = time.time()
+
+    try:
+        result = model.transcribe_longform(filename)
+        text = " ".join(_segment_text(seg) for seg in result).strip()
+        segments = result
+
+    finally:
+        os.unlink(filename)
+
+    elapsed = time.time() - start
+
+    return {
+        "text": text,
+        "segments": segments,
+        "model": MODEL_NAME,
+        "processing_time_sec": round(elapsed, 3)
+    }

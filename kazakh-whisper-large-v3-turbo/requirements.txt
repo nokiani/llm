@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+
+torch
+torchaudio
+
+python-multipart
+
+transformers>=4.55
+accelerate
+
+soundfile
+librosa
+sentencepiece
+safetensors

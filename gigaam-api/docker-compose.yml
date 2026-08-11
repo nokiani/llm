@@ -1,0 +1,23 @@
+services:
+
+  gigaam:
+    build: .
+    container_name: gigaam-v3
+
+    ports:
+      - "8800:8000"
+
+    environment:
+      - HF_HOME=/models/cache
+      - HF_TOKEN=${HF_TOKEN}
+
+    volumes:
+      - ./models:/models/cache
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
